@@ -46,7 +46,9 @@ class Bfm(metaclass=pyuvm.Singleton):
 
         cocotb.start_soon(self.input_driver())
         cocotb.start_soon(self.input_monitor())
+        cocotb.start_soon(self.input_monitor2())
         cocotb.start_soon(self.output_monitor())
+        cocotb.start_soon(self.output_monitor2())
         self.on_start()
 
     async def get_input(self) -> Item:
@@ -144,6 +146,14 @@ class Bfm(metaclass=pyuvm.Singleton):
         raise (NotImplementedError(error_msg))
 
     @abstractmethod
+    async def input_monitor2(self) -> None:
+        """Read the DUT's input signals. Optional second input monitor.
+
+        It works the same as the first input monitor, writing to the same queue.
+        It should be used for designs with two clock signals.
+        """
+
+    @abstractmethod
     async def output_monitor(self) -> None:
         """Read the DUT's output signals and send out any valid "transaction".
 
@@ -169,3 +179,11 @@ class Bfm(metaclass=pyuvm.Singleton):
         """
         error_msg = "BFM must implement output_monitor()."
         raise (NotImplementedError(error_msg))
+
+    @abstractmethod
+    async def output_monitor2(self) -> None:
+        """Read the DUT's output signals. Optional second output monitor.
+
+        It works the same as the first output monitor, writing to the same queue.
+        It should be used for designs with two clock signals.
+        """
