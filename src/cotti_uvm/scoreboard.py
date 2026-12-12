@@ -12,6 +12,7 @@ expected output, and then compare it with the actual output.
 from pyuvm import (
     UVMConfigItemNotFound,
     uvm_get_port,
+    uvm_peek_port,
     uvm_scoreboard,
     uvm_tlm_analysis_fifo,
 )
@@ -33,11 +34,13 @@ class Scoreboard(uvm_scoreboard):
         self.output_monitor_fifo = uvm_tlm_analysis_fifo("output_monitor_fifo", self)
 
         self.input_get_port = uvm_get_port("input_get_port", self)
+        self.input_peek_port = uvm_peek_port("input_peek_port", self)
         self.output_get_port = uvm_get_port("output_get_port", self)
 
     def connect_phase(self) -> None:
         """Connect TLM FIFOs `get_export`s to the Scoreboard's internal `get_port`s."""
         self.input_get_port.connect(self.input_monitor_fifo.get_export)
+        self.input_peek_port.connect(self.input_monitor_fifo.peek_export)
         self.output_get_port.connect(self.output_monitor_fifo.get_export)
 
     def end_of_elaboration_phase(self) -> None:
@@ -59,25 +62,42 @@ class Scoreboard(uvm_scoreboard):
     def check_phase(self) -> None:
         """Compare expected vs. actual output.
 
-        Get an element from the input, run it through the golden
-        reference model, read and element from the output, and then compare
-        expected vs. actual output values.
+        Get "N" all elements from the input that share the same timestamp,
+        run it through the golden reference model, read "N" elements from the output,
+        and then compare expected vs. actual output values.
         """
         while self.input_get_port.can_get():
             _, item = self.input_get_port.try_get()
-            expected_output = self.golden_ref(item)
 
-            ok, output = self.output_get_port.try_get()
-            if not ok:
-                self.logger.warning("Input %s didn't have an associated output.", item)
-                continue
+            items = [item]
 
-            if expected_output == output:
-                self.logger.debug(self.on_pass(item, output))
-                self.passed_count += 1
+            while (self.input_peek_port.can_peek()):
+                _, next_item = self.input_peek_port.try_peek()
+
+                if (next_item.timestamp == item.timestamp):
+                    _, next_item = self.input_get_port.try_get()
+                    items.append(next_item)
+
+                else:
+                    break
+
+            if (len(items) == 1):
+                expected_output = self.golden_ref(items[0])
             else:
-                self.logger.error(self.on_fail(item, output, expected_output))
-                self.failed_count += 1
+                expected_output = self.golden_ref(items)
+
+            for item in items:
+                ok, output = self.output_get_port.try_get()
+                if not ok:
+                    self.logger.warning("Input %s didn't have an associated output.", item)
+                    continue
+
+                if expected_output == output:
+                    self.logger.debug(self.on_pass(item, output))
+                    self.passed_count += 1
+                else:
+                    self.logger.error(self.on_fail(item, output, expected_output))
+                    self.failed_count += 1
 
     def report_phase(self) -> None:
         """Check the amount failed and passed tests.

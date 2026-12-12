@@ -33,6 +33,7 @@ from abc import abstractmethod
 from typing import TYPE_CHECKING, Self
 
 import cocotb
+from cocotb.simtime import get_sim_time
 from cocotb.triggers import gather
 from pyuvm import (
     uvm_component,
@@ -67,6 +68,9 @@ class Item(uvm_sequence_item):
         super().__init__(name)
         self.name = name
         self.dut = cocotb.top
+        self.timestamp = get_sim_time("step")
+        self.timestamp_ns = get_sim_time("ns")
+        self.timestamp_ps = get_sim_time("ps")
 
     @abstractmethod
     async def delay(self, item: Item) -> None:
