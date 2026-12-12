@@ -73,7 +73,7 @@ class Item(uvm_sequence_item):
         self.timestamp_ps = get_sim_time("ps")
 
     @abstractmethod
-    async def delay(self, item: Item) -> None:
+    async def delay(self) -> None:
         """Delay between sequence items.
 
         The sequence does the following:
