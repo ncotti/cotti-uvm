@@ -68,6 +68,9 @@ class Item(uvm_sequence_item):
         super().__init__(name)
         self.name = name
         self.dut = cocotb.top
+        self.update_timestamp()
+
+    def update_timestamp(self) -> None:
         self.timestamp = get_sim_time("step")
         self.timestamp_ns = get_sim_time("ns")
         self.timestamp_ps = get_sim_time("ps")

@@ -59,13 +59,16 @@ class Bfm(metaclass=pyuvm.Singleton):
         """Retrieve the transaction's output result."""
         return await self.output_monitor_queue.get()
 
-    async def set_input(self, value: object) -> None:
+    async def set_input(self, item: Item) -> None:
         """Send an input transaction to the DUT.
 
         The values received will be written to the DUT, but they might be seen
         by the input monitor if they are not a valid transaction.
         """
-        await self.input_driver_queue.put(value)
+        # Updating the timestamp here might not reflect the actual time
+        # when the driver writes the signals, but at least it won't be zero.
+        item.update_timestamp()
+        await self.input_driver_queue.put(item)
 
     @abstractmethod
     def on_start(self) -> None:
