@@ -90,15 +90,17 @@ class Coverage(uvm_component):
         percentage = (float(len(self.coverage_checklist)) / float(len(self.coverage))) * 100
         if percentage < self.min_coverage_percentage:
             error_str = (
-                f"Coverage error: {percentage:.2f}% / "
-                f"{self.min_coverage_percentage:.2f}%.\n"
+                f"Coverage error: {percentage:.2f}% "
+                f"(required: {self.min_coverage_percentage:.2f}%).\n"
                 f"Missed: {self.coverage - self.coverage_checklist}"
             )
 
             self.logger.error(error_str)
             raise AssertionError(error_str)
 
-        self.logger.info("Coverage OK: %.2f%% / %.2f%%", percentage, self.min_coverage_percentage)
+        self.logger.info(
+            "Coverage OK: %.2f%% (required: %.2f%%).", percentage, self.min_coverage_percentage
+        )
 
     @abstractmethod
     def item_to_coverage(self, item: Item, output: object = None) -> Enum | list[Enum] | None:
