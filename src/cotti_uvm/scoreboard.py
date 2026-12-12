@@ -9,6 +9,8 @@ Its job is to read the input, use the DUT's golden reference to get the
 expected output, and then compare it with the actual output.
 """
 
+from abc import ABC, abstractmethod
+
 from pyuvm import (
     UVMConfigItemNotFound,
     uvm_get_port,
@@ -19,6 +21,14 @@ from pyuvm import (
 
 from cotti_uvm.common.help import config_db_get
 from cotti_uvm.sequencer import Item
+
+
+class GoldenRef(ABC):
+    """DUT's golden reference model. The __init__() function is free to be overloaded."""
+
+    @abstractmethod
+    def run(self, item: Item) -> object:
+        """Take an input item, and return the expected output."""
 
 
 class Scoreboard(uvm_scoreboard):
@@ -45,7 +55,7 @@ class Scoreboard(uvm_scoreboard):
 
     def end_of_elaboration_phase(self) -> None:
         """Get the golden reference model from the ConfigDB."""
-        self.golden_ref = config_db_get("golden_ref")
+        self.golden_ref = config_db_get("golden_ref")()
         try:
             self.on_pass = config_db_get("scoreboard_on_pass")
         except UVMConfigItemNotFound:
@@ -82,9 +92,9 @@ class Scoreboard(uvm_scoreboard):
                     break
 
             if len(items) == 1:
-                expected_output = self.golden_ref(items[0])
+                expected_output = self.golden_ref.run(items[0])
             else:
-                expected_output = self.golden_ref(items)
+                expected_output = self.golden_ref.run(items)
 
             for item in items:
                 ok, output = self.output_get_port.try_get()
