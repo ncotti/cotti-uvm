@@ -11,7 +11,7 @@ from cocotb.clock import Clock
 from cocotb.queue import QueueEmpty
 from cocotb.triggers import FallingEdge, Timer
 
-from cotti_uvm import Bfm, Coverage, Item, Sequence, Tester
+from cotti_uvm import Bfm, Coverage, Item, Sequence, Tester, GoldenRef
 
 
 class AluMode(IntEnum):
@@ -47,18 +47,18 @@ class AluSeqItem(Item):
         f"OP: {self.mode.name} ({self.mode.value}) B: 0x{self.b:02x}")
 
 
-def golden_ref(op: AluSeqItem):
-    """DUT's golden reference model"""
-    if op.mode == AluMode.ADD:
-        result = op.a + op.b
-    elif op.mode == AluMode.AND:
-        result = op.a & op.b
-    elif op.mode == AluMode.XOR:
-        result = op.a ^ op.b
-    elif op.mode == AluMode.MUL:
-        result = op.a * op.b
-    return result
-
+class AluGoldenRef(GoldenRef):
+    def run(self, item: AluSeqItem) -> int:
+        """DUT's golden reference model"""
+        if item.mode == AluMode.ADD:
+            result = item.a + item.b
+        elif item.mode == AluMode.AND:
+            result = item.a & item.b
+        elif item.mode == AluMode.XOR:
+            result = item.a ^ item.b
+        elif item.mode == AluMode.MUL:
+            result = item.a * item.b
+        return result
 
 class TinyAluBfm(Bfm):
     """TinyAlu BFM"""
@@ -162,7 +162,7 @@ class ShortSeq(Sequence):
 @pyuvm.test()
 class RandomTest(Tester):
     bfm = TinyAluBfm
-    golden_ref = golden_ref
+    golden_ref = AluGoldenRef
     sequence = RandomSeq
     coverage = TinyAluCoverage
     end_delay_ns = 40
@@ -172,7 +172,7 @@ class RandomTest(Tester):
 @pyuvm.test()
 class MaxTest(Tester):
     bfm = TinyAluBfm
-    golden_ref = golden_ref
+    golden_ref = AluGoldenRef
     sequence = [MaxSeq, RandomSeq, ShortSeq]
     coverage = TinyAluCoverage
     end_delay_ns = 40

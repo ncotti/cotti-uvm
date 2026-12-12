@@ -5,12 +5,14 @@
 from .bfm import Bfm
 from .common import config_db_get, config_db_set, read_hex, signed
 from .coverage import Coverage
+from .scoreboard import GoldenRef
 from .sequencer import Item, Sequence
 from .tester import Tester
 
 __all__ = [
     "Bfm",
     "Coverage",
+    "GoldenRef",
     "Item",
     "Sequence",
     "Tester",
