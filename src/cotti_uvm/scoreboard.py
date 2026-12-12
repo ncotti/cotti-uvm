@@ -71,17 +71,17 @@ class Scoreboard(uvm_scoreboard):
 
             items = [item]
 
-            while (self.input_peek_port.can_peek()):
+            while self.input_peek_port.can_peek():
                 _, next_item = self.input_peek_port.try_peek()
 
-                if (next_item.timestamp == item.timestamp):
+                if next_item.timestamp == item.timestamp:
                     _, next_item = self.input_get_port.try_get()
                     items.append(next_item)
 
                 else:
                     break
 
-            if (len(items) == 1):
+            if len(items) == 1:
                 expected_output = self.golden_ref(items[0])
             else:
                 expected_output = self.golden_ref(items)

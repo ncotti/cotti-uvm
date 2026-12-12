@@ -67,6 +67,7 @@ class Coverage(uvm_component):
 
     def check_phase(self) -> None:
         """Read the TLM FIFOs and execute the `item_to_coverage()` function."""
+        self.on_start()
         while self.input_get_port.can_get():
             _, item = self.input_get_port.try_get()
             ok, output = self.output_get_port.try_get()
@@ -101,6 +102,13 @@ class Coverage(uvm_component):
         self.logger.info(
             "Coverage OK: %.2f%% (required: %.2f%%).", percentage, self.min_coverage_percentage
         )
+
+    @abstractmethod
+    def on_start(self) -> None:
+        """Initialize any required variables before the first `item_to_coverage()`.
+
+        This function gets called at the start of the check_phase().
+        """
 
     @abstractmethod
     def item_to_coverage(self, item: Item, output: object = None) -> Enum | list[Enum] | None:
