@@ -40,7 +40,7 @@ module tinyalu (
     );
 
     assign done   = (op[2]) ? done_mult : done_aax;
-    assign doneN = ~done;
+    assign doneN  = ~done;
 
     assign result = (op[2]) ? result_mult : result_aax;
 
