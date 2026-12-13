@@ -75,7 +75,7 @@ class Bfm(metaclass=pyuvm.Singleton):
         cocotb.start_soon(self.input_monitor2())
         cocotb.start_soon(self.output_monitor())
         cocotb.start_soon(self.output_monitor2())
-        if (self.concurrent_assertions):
+        if self.concurrent_assertions:
             for assertion in self.concurrent_assertions:
                 cocotb.start_soon(assertion(self.dut))
         self.on_start()
