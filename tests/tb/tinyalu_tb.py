@@ -9,9 +9,9 @@ import cocotb
 import pyuvm
 from cocotb.clock import Clock
 from cocotb.queue import QueueEmpty
-from cocotb.triggers import FallingEdge, Timer
+from cocotb.triggers import FallingEdge, First, Timer
 
-from cotti_uvm import Bfm, Coverage, Item, Sequence, Tester, GoldenRef
+from cotti_uvm import Bfm, Coverage, GoldenRef, Item, Sequence, Tester
 
 
 class AluMode(IntEnum):
@@ -60,8 +60,30 @@ class AluGoldenRef(GoldenRef):
             result = item.a * item.b
         return result
 
+
+async def concurrent_assertion_done_negated(dut):
+    """Result output can only change when "done" output is set."""
+    while True:
+        await First(dut.done.value_change, dut.doneN.value_change)
+        assert dut.done.value != dut.doneN.value
+
+async def concurrent_assertion_single_cycle_done(dut):
+    """Done output signal can only be asserted for a single cycle."""
+    while True:
+        await dut.done.rising_edge
+        await dut.clk.rising_edge
+        assert bool(dut.done.value)
+        await Timer(1, "ps")
+        assert not bool(dut.done.value)
+
+
 class TinyAluBfm(Bfm):
     """TinyAlu BFM"""
+
+    concurrent_assertions = [
+        concurrent_assertion_done_negated,
+        concurrent_assertion_single_cycle_done,
+    ]
 
     async def reset(self):
         await FallingEdge(self.dut.clk)

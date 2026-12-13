@@ -8,6 +8,8 @@ DUT, or to wait on simulation time or clock edges.
 """
 
 from abc import abstractmethod
+from collections.abc import Callable
+from typing import ClassVar
 
 import cocotb
 import pyuvm
@@ -20,6 +22,30 @@ class Bfm(metaclass=pyuvm.Singleton):
     """BFM: Bus functional model base class.
 
     This is an abstract class, and each DUT must define its own BFM.
+    """
+
+    concurrent_assertions: ClassVar[list[Callable]] = []
+    """List of functions that read all inputs and outputs continuously,
+    and assert on any fatal error.
+
+    Replaces concurrent assertions in SystemVerilog, i.e.,
+    ensure that no illegal combination of inputs and outputs are provided.
+
+    An example would be to only allow the output to change when the
+    `ready` and `valid` signal are asserted, or to make sure that outputs
+    are sequential instead of combinational, i.e., they only change on a
+    rising edge of the clock.
+
+    E.g.:
+    ```
+    async def my_concurrent_assertion(dut) -> None:
+        prev_dout = self.dut.dout.value
+        while True:
+            await RisingEdge(self.dut.clk)
+            if (not (self.dut.ready.value and self.dut.valid.value)):
+                assert prev_dout == self.dut.dout.value
+    ```
+    ```
     """
 
     def __init__(self) -> None:
@@ -49,6 +75,9 @@ class Bfm(metaclass=pyuvm.Singleton):
         cocotb.start_soon(self.input_monitor2())
         cocotb.start_soon(self.output_monitor())
         cocotb.start_soon(self.output_monitor2())
+        if self.concurrent_assertions:
+            for assertion in self.concurrent_assertions:
+                cocotb.start_soon(assertion(self.dut))
         self.on_start()
 
     async def get_input(self) -> Item:
