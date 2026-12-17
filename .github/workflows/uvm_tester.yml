@@ -24,7 +24,7 @@ jobs:
       - name: "Install python dependencies"
         shell: bash
         run: |
-          pip uninstall --break-system-packages cotti_uvm
+          pip uninstall --break-system-packages -y cotti_uvm
 
       - name: "Compile and test"
         shell: bash
