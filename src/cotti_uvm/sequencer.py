@@ -59,22 +59,55 @@ class Item(uvm_sequence_item):
     called without arguments, i.e., with all default values.
     """
 
-    def __init__(self, name: str = "sequence_item") -> None:
+    def __init__(self, item_id: object | None = None, name: str = "sequence_item") -> None:
         """Override constructor.
 
         If you override it, you must call it with super().__init__(),
         and the new constructor must not have mandatory values.
         """
-        super().__init__(name)
+        super().__init__("sequence_item")
         self.name = name
         self.dut = cocotb.top
         self.update_timestamp()
+
+        # ID is an unique identifier for the item.
+        # None: This input will have a matching output with the same custom ID.
+        # != None: This input will not have a matching output
+        self.id = item_id
 
     def update_timestamp(self) -> None:
         """Update the item's simulation time."""
         self.timestamp = get_sim_time("step")
         self.timestamp_ns = get_sim_time("ns")
         self.timestamp_ps = get_sim_time("ps")
+
+    def set_id(self, new_id: object | None) -> None:
+        """Update the item's id."""
+        self.id = new_id
+
+    @abstractmethod
+    def __eq__(self, other: Self) -> bool:
+        """Equality == operator."""
+        error_str = "Sequence items must define the __eq__() method."
+        raise (NotImplementedError(error_str))
+
+    def __hash__(self) -> int:
+        """Hash."""
+        return hash(self.name)
+
+    @abstractmethod
+    def __str__(self) -> str:
+        """Convert object to string."""
+        error_str = "Sequence items must define the __str__() method."
+        raise (NotImplementedError(error_str))
+
+
+class InputItem(Item):
+    """Input item.
+
+    This kind of item is created in Sequences and from the Input monitor.
+    The ID value should be populated only in the input monitor.
+    """
 
     @abstractmethod
     async def delay(self) -> None:
@@ -92,21 +125,13 @@ class Item(uvm_sequence_item):
         between inputs, regardless of the driver's input delay.
         """
 
-    @abstractmethod
-    def __eq__(self, other: Self) -> bool:
-        """Equality == operator."""
-        error_str = "Sequence items must define the __eq__() method."
-        raise (NotImplementedError(error_str))
 
-    def __hash__(self) -> int:
-        """Hash."""
-        return hash(self.name)
+class OutputItem(Item):
+    """Output item.
 
-    @abstractmethod
-    def __str__(self) -> str:
-        """Convert object to string."""
-        error_str = "Sequence items must define the __str__() method."
-        raise (NotImplementedError(error_str))
+    This kind of item is created in the output monitor and in the golden
+    reference. It should only get an ID assigned on the monitor.
+    """
 
 
 class Sequence(uvm_sequence):

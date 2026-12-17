@@ -20,14 +20,14 @@ from pyuvm import (
 )
 
 from cotti_uvm.common.help import config_db_get
-from cotti_uvm.sequencer import Item
+from cotti_uvm.sequencer import InputItem, OutputItem
 
 
 class GoldenRef(ABC):
     """DUT's golden reference model. The __init__() function is free to be overloaded."""
 
     @abstractmethod
-    def run(self, item: Item) -> object:
+    def run(self, item: InputItem) -> object:
         """Take an input item, and return the expected output."""
 
 
@@ -76,6 +76,12 @@ class Scoreboard(uvm_scoreboard):
         run it through the golden reference model, read "N" elements from the output,
         and then compare expected vs. actual output values.
         """
+        # Get the complete list of outputs
+        outputs = []
+        while self.output_get_port.can_get():
+            _, output = self.output_get_port.try_get()
+            outputs.append(output)
+
         while self.input_get_port.can_get():
             _, item = self.input_get_port.try_get()
 
@@ -97,17 +103,12 @@ class Scoreboard(uvm_scoreboard):
                 expected_output = self.golden_ref.run(items)
 
             for item in items:
-                ok, output = self.output_get_port.try_get()
-                if not ok:
-                    self.logger.warning("Input %s didn't have an associated output.", item)
-                    continue
+                self._item_compare(item=item, outputs=outputs, expected_output=expected_output)
 
-                if expected_output == output:
-                    self.logger.debug(self.on_pass(item, output))
-                    self.passed_count += 1
-                else:
-                    self.logger.error(self.on_fail(item, output, expected_output))
-                    self.failed_count += 1
+        if len(outputs) > 0:
+            error_str = f"Output vector is not empty. Unexpected outputs found: {outputs}"
+            self.logger.error(error_str)
+            self.failed_count += len(outputs)
 
     def report_phase(self) -> None:
         """Check the amount failed and passed tests.
@@ -127,12 +128,42 @@ class Scoreboard(uvm_scoreboard):
 
             raise AssertionError(error_str)
 
+    def _item_compare(
+        self, item: InputItem, outputs: list[OutputItem], expected_output: OutputItem
+    ) -> None:
+        # Search in the output list for the first output with the same ID:
+        if item.id is None:
+            # The item is not expecting an output
+            return
+
+        expected_output.id = item.id
+
+        found_matching_id = False
+        for output in outputs:
+            if output.id == item.id:
+                if output == expected_output:
+                    self.logger.debug(self.on_pass(item, expected_output))
+                    self.passed_count += 1
+                    outputs.remove(output)
+                    found_matching_id = True
+                    break
+
+                self.logger.error(self.on_fail(item, output, expected_output))
+                self.failed_count += 1
+
+        if not found_matching_id:
+            error_str = f"Input did not have any matching output:\n{item}"
+            self.logger.error(error_str)
+            self.failed_count += 1
+
     @staticmethod
-    def default_on_pass(input_arg: Item, output: object) -> str:
+    def default_on_pass(input_arg: InputItem, output: OutputItem) -> str:
         """Default string to be printed when output and expected output match."""
         return f"PASSED:\nInput: {input_arg}\nOutput: {output}\n"
 
     @staticmethod
-    def default_on_fail(input_arg: Item, output: object, expected_output: object) -> str:
+    def default_on_fail(
+        input_arg: InputItem, output: OutputItem, expected_output: OutputItem
+    ) -> str:
         """Default string to be printed when output and expected output differ."""
         return f"FAILED:\nInput: {input_arg}\nOutput: {output}\nExpected output: {expected_output}"
