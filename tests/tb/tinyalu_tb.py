@@ -27,7 +27,7 @@ class AluSeqItem(InputItem):
     """TinyAlu sequence item"""
 
     def __init__(self, a: int = 0, b: int = 0, mode: AluMode = AluMode.ADD, id=None):
-        super().__init__(id=id)
+        super().__init__(item_id=id)
         self.a = a
         self.b = b
         self.mode = mode
@@ -36,23 +36,22 @@ class AluSeqItem(InputItem):
         await Timer(20, "ns")
 
     def __eq__(self, other):
-        return (
-            (self.a == other.a)
-            and (self.b == other.b)
-            and (self.mode == other.mode)
-        )
+        return (self.a == other.a) and (self.b == other.b) and (self.mode == other.mode)
 
     def __str__(self):
-        return (f"In_ID: {self.id} A: 0x{self.a:02x} "
-        f"OP: {self.mode.name} ({self.mode.value}) B: 0x{self.b:02x}")
+        return (
+            f"In_ID: {self.id} A: 0x{self.a:02x} "
+            f"OP: {self.mode.name} ({self.mode.value}) B: 0x{self.b:02x}"
+        )
+
 
 class AluResult(OutputItem):
-    def __init__(self, id=None, result:int = 0):
-        super().__init__(id=id)
+    def __init__(self, id=None, result: int = 0):
+        super().__init__(item_id=id)
         self.result = result
 
     def __eq__(self, other):
-        return (self.result == other.result)
+        return self.result == other.result
 
     def __str__(self):
         return f"Out_ID: {self.id}, result: {self.result}"
@@ -78,6 +77,7 @@ async def concurrent_assertion_done_negated(dut):
     while True:
         await First(dut.done.value_change, dut.doneN.value_change)
         assert dut.done.value != dut.doneN.value
+
 
 async def concurrent_assertion_single_cycle_done(dut):
     """Done output signal can only be asserted for a single cycle."""
@@ -165,7 +165,7 @@ class TinyAluCoverage(Coverage):
     def on_start(self):
         self.min_coverage_percentage = 85
 
-    def item_to_coverage(self, item:AluSeqItem, output) -> AluMode:
+    def item_to_coverage(self, item: AluSeqItem, output) -> AluMode:
         return item.mode
 
 
@@ -173,9 +173,7 @@ class RandomSeq(Sequence):
     def items(self) -> list[AluSeqItem]:
         out = []
         for mode in list(AluMode):
-            item = AluSeqItem(
-                a=random.randint(0, 255), b=random.randint(0, 255), mode=mode
-            )
+            item = AluSeqItem(a=random.randint(0, 255), b=random.randint(0, 255), mode=mode)
             out.append(item)
         return out
 
@@ -187,6 +185,7 @@ class MaxSeq(Sequence):
             item = AluSeqItem(a=0xFF, b=0xFF, mode=mode)
             out.append(item)
         return out
+
 
 class ShortSeq(Sequence):
     def items(self):

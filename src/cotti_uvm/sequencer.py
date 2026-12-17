@@ -48,7 +48,6 @@ if TYPE_CHECKING:
     from collections.abc import Iterable
 
 
-
 class Item(uvm_sequence_item):
     """Re-export of the `uvm_sequence_item`.
 
@@ -60,13 +59,13 @@ class Item(uvm_sequence_item):
     called without arguments, i.e., with all default values.
     """
 
-    def __init__(self, name: str = "sequence_item", id:object|None=None) -> None:
+    def __init__(self, item_id: object | None = None, name: str = "sequence_item") -> None:
         """Override constructor.
 
         If you override it, you must call it with super().__init__(),
         and the new constructor must not have mandatory values.
         """
-        super().__init__(name)
+        super().__init__("sequence_item")
         self.name = name
         self.dut = cocotb.top
         self.update_timestamp()
@@ -74,7 +73,7 @@ class Item(uvm_sequence_item):
         # ID is an unique identifier for the item.
         # None: This input will have a matching output with the same custom ID.
         # != None: This input will not have a matching output
-        self.id = id
+        self.id = item_id
 
     def update_timestamp(self) -> None:
         """Update the item's simulation time."""
@@ -82,8 +81,9 @@ class Item(uvm_sequence_item):
         self.timestamp_ns = get_sim_time("ns")
         self.timestamp_ps = get_sim_time("ps")
 
-    def set_id(self, id: object|None) -> None:
-        self.id = id
+    def set_id(self, new_id: object | None) -> None:
+        """Update the item's id."""
+        self.id = new_id
 
     @abstractmethod
     def __eq__(self, other: Self) -> bool:
@@ -101,7 +101,13 @@ class Item(uvm_sequence_item):
         error_str = "Sequence items must define the __str__() method."
         raise (NotImplementedError(error_str))
 
+
 class InputItem(Item):
+    """Input item.
+
+    This kind of item is created in Sequences and from the Input monitor.
+    The ID value should be populated only in the input monitor.
+    """
 
     @abstractmethod
     async def delay(self) -> None:
@@ -119,8 +125,14 @@ class InputItem(Item):
         between inputs, regardless of the driver's input delay.
         """
 
+
 class OutputItem(Item):
-    pass
+    """Output item.
+
+    This kind of item is created in the output monitor and in the golden
+    reference. It should only get an ID assigned on the monitor.
+    """
+
 
 class Sequence(uvm_sequence):
     """A Sequence defines different input values fed to the DUT.
