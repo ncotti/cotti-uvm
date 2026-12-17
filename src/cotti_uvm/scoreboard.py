@@ -76,6 +76,13 @@ class Scoreboard(uvm_scoreboard):
         run it through the golden reference model, read "N" elements from the output,
         and then compare expected vs. actual output values.
         """
+        # Get the complete list of outputs
+        outputs = []
+        while self.output_get_port.can_get():
+            _, output = self.output_get_port.try_get()
+            outputs.append(output)
+
+
         while self.input_get_port.can_get():
             _, item = self.input_get_port.try_get()
 
@@ -97,17 +104,33 @@ class Scoreboard(uvm_scoreboard):
                 expected_output = self.golden_ref.run(items)
 
             for item in items:
-                ok, output = self.output_get_port.try_get()
-                if not ok:
-                    self.logger.warning("Input %s didn't have an associated output.", item)
+                # Search in the output list for the first output with the same ID:
+                if (item.id == None):
+                    # The item is not expecting an output
                     continue
 
-                if expected_output == output:
-                    self.logger.debug(self.on_pass(item, output))
-                    self.passed_count += 1
-                else:
-                    self.logger.error(self.on_fail(item, output, expected_output))
+                expected_output.id = item.id
+
+                found_matching_id = False
+                for output in outputs:
+                    if output.id == item.id:
+                        if output == expected_output:
+                            self.logger.debug(self.on_pass(item, expected_output))
+                            self.passed_count += 1
+                            outputs.remove(output)
+                            found_matching_id = True
+                            break
+                        else:
+                            self.logger.error(self.on_fail(item, output, expected_output))
+                            self.failed_count += 1
+
+                if (not found_matching_id):
+                    self.logger.error(f"Input did not have any matching output:\n{item}")
                     self.failed_count += 1
+
+        if (len(outputs) > 0):
+            self.logger.error(f"Output vector is not empty. Unexpected outputs found: {outputs}")
+            self.failed_count += len(outputs)
 
     def report_phase(self) -> None:
         """Check the amount failed and passed tests.

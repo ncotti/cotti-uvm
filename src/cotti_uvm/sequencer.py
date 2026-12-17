@@ -48,6 +48,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterable
 
 
+
 class Item(uvm_sequence_item):
     """Re-export of the `uvm_sequence_item`.
 
@@ -59,7 +60,7 @@ class Item(uvm_sequence_item):
     called without arguments, i.e., with all default values.
     """
 
-    def __init__(self, name: str = "sequence_item") -> None:
+    def __init__(self, name: str = "sequence_item", id:object|None=None) -> None:
         """Override constructor.
 
         If you override it, you must call it with super().__init__(),
@@ -70,27 +71,19 @@ class Item(uvm_sequence_item):
         self.dut = cocotb.top
         self.update_timestamp()
 
+        # ID is an unique identifier for the item.
+        # None: This input will have a matching output with the same custom ID.
+        # != None: This input will not have a matching output
+        self.id = id
+
     def update_timestamp(self) -> None:
         """Update the item's simulation time."""
         self.timestamp = get_sim_time("step")
         self.timestamp_ns = get_sim_time("ns")
         self.timestamp_ps = get_sim_time("ps")
 
-    @abstractmethod
-    async def delay(self) -> None:
-        """Delay between sequence items.
-
-        The sequence does the following:
-        1. Generate a new item from `self.items()`.
-        2. Waits until the driver is ready to receive a new item.
-        3. Sends the item immediately.
-        4. The driver changes the DUT's input signals.
-        5. Optionally, waits `item.delay()`.
-        6. The drivers acknowledges that the item finished, and repeats from 1.
-
-        This guarantees that at least `self.delay()` time will pass in
-        between inputs, regardless of the driver's input delay.
-        """
+    def set_id(self, id: object|None) -> None:
+        self.id = id
 
     @abstractmethod
     def __eq__(self, other: Self) -> bool:
@@ -108,6 +101,26 @@ class Item(uvm_sequence_item):
         error_str = "Sequence items must define the __str__() method."
         raise (NotImplementedError(error_str))
 
+class InputItem(Item):
+
+    @abstractmethod
+    async def delay(self) -> None:
+        """Delay between sequence items.
+
+        The sequence does the following:
+        1. Generate a new item from `self.items()`.
+        2. Waits until the driver is ready to receive a new item.
+        3. Sends the item immediately.
+        4. The driver changes the DUT's input signals.
+        5. Optionally, waits `item.delay()`.
+        6. The drivers acknowledges that the item finished, and repeats from 1.
+
+        This guarantees that at least `self.delay()` time will pass in
+        between inputs, regardless of the driver's input delay.
+        """
+
+class OutputItem(Item):
+    pass
 
 class Sequence(uvm_sequence):
     """A Sequence defines different input values fed to the DUT.

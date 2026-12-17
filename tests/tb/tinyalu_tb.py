@@ -11,7 +11,7 @@ from cocotb.clock import Clock
 from cocotb.queue import QueueEmpty
 from cocotb.triggers import FallingEdge, First, Timer
 
-from cotti_uvm import Bfm, Coverage, GoldenRef, Item, Sequence, Tester
+from cotti_uvm import Bfm, Coverage, GoldenRef, InputItem, OutputItem, Sequence, Tester
 
 
 class AluMode(IntEnum):
@@ -23,11 +23,11 @@ class AluMode(IntEnum):
     MUL = 4
 
 
-class AluSeqItem(Item):
+class AluSeqItem(InputItem):
     """TinyAlu sequence item"""
 
-    def __init__(self, a: int = 0, b: int = 0, mode: AluMode = AluMode.ADD):
-        super().__init__("alu_sequence_item")
+    def __init__(self, a: int = 0, b: int = 0, mode: AluMode = AluMode.ADD, id=None):
+        super().__init__(id=id)
         self.a = a
         self.b = b
         self.mode = mode
@@ -43,12 +43,23 @@ class AluSeqItem(Item):
         )
 
     def __str__(self):
-        return (f"{self.get_name()}: A: 0x{self.a:02x} "
+        return (f"In_ID: {self.id} A: 0x{self.a:02x} "
         f"OP: {self.mode.name} ({self.mode.value}) B: 0x{self.b:02x}")
+
+class AluResult(OutputItem):
+    def __init__(self, id=None, result:int = 0):
+        super().__init__(id=id)
+        self.result = result
+
+    def __eq__(self, other):
+        return (self.result == other.result)
+
+    def __str__(self):
+        return f"Out_ID: {self.id}, result: {self.result}"
 
 
 class AluGoldenRef(GoldenRef):
-    def run(self, item: AluSeqItem) -> int:
+    def run(self, item: AluSeqItem) -> AluResult:
         """DUT's golden reference model"""
         if item.mode == AluMode.ADD:
             result = item.a + item.b
@@ -58,7 +69,8 @@ class AluGoldenRef(GoldenRef):
             result = item.a ^ item.b
         elif item.mode == AluMode.MUL:
             result = item.a * item.b
-        return result
+
+        return AluResult(result=result)
 
 
 async def concurrent_assertion_done_negated(dut):
@@ -125,11 +137,10 @@ class TinyAluBfm(Bfm):
             await FallingEdge(self.dut.clk)
             start = int(self.dut.start.value)
             if start == 1 and prev_start == 0:
-                cmd_tuple = AluSeqItem(
-                    int(self.dut.A.value),
-                    int(self.dut.B.value),
-                    AluMode(self.dut.op.value),
-                )
+                a = int(self.dut.A.value)
+                b = int(self.dut.B.value)
+                mode = AluMode(self.dut.op.value)
+                cmd_tuple = AluSeqItem(a=a, b=b, mode=mode, id=0)
                 self.input_monitor_queue.put_nowait(cmd_tuple)
             prev_start = start
 
@@ -140,7 +151,8 @@ class TinyAluBfm(Bfm):
             done = int(self.dut.done.value)
             if prev_done == 0 and done == 1:
                 result = int(self.dut.result.value)
-                self.output_monitor_queue.put_nowait(result)
+                item = AluResult(id=0, result=result)
+                self.output_monitor_queue.put_nowait(item)
             prev_done = done
 
 
