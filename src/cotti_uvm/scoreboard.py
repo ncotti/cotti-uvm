@@ -141,11 +141,12 @@ class Scoreboard(uvm_scoreboard):
         found_matching_id = False
         for output in outputs:
             if output.id == item.id:
+                found_matching_id = True
+                outputs.remove(output)
+
                 if output == expected_output:
                     self.logger.debug(self.on_pass(item, expected_output))
                     self.passed_count += 1
-                    outputs.remove(output)
-                    found_matching_id = True
                     break
 
                 self.logger.error(self.on_fail(item, output, expected_output))
