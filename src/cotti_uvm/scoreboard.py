@@ -142,7 +142,7 @@ class Scoreboard(uvm_scoreboard):
 
         found_matching_id = False
         for i, output in enumerate(outputs):
-            if ((output.id == item.id) and (type(output) == type(expected_output))):
+            if (output.id == item.id) and (type(output) is type(expected_output)):
                 found_matching_id = True
                 outputs.pop(i)
 

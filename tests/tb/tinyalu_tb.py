@@ -27,6 +27,7 @@ from cotti_uvm import (
 
 class AluMode(IntEnum):
     """Legal ops for the TinyALU, except mul."""
+
     ADD = 1
     AND = 2
     XOR = 3
@@ -54,8 +55,8 @@ class AluSeqItem(InputItem):
             f"OP: {self.mode.name} ({self.mode.value}) B: 0x{self.b:02x}"
         )
 
-class AluMulItem(InputItem):
 
+class AluMulItem(InputItem):
     def __init__(self, item_id: int = 0, a: int = 0, b: int = 0):
         super().__init__(item_id=item_id)
         self.a = a
@@ -63,7 +64,7 @@ class AluMulItem(InputItem):
         self.mode = AluMode.MUL
 
     async def delay(self) -> None:
-            await Timer(20, "ns")
+        await Timer(20, "ns")
 
     def __eq__(self, other):
         return (self.a == other.a) and (self.b == other.b)
@@ -76,7 +77,7 @@ class AluMulItem(InputItem):
 
 
 class AluResult(OutputItem):
-    def __init__(self, item_id:int =0, result: int = 0):
+    def __init__(self, item_id: int = 0, result: int = 0):
         super().__init__(item_id=item_id)
         self.result = result
 
@@ -86,15 +87,16 @@ class AluResult(OutputItem):
     def __str__(self):
         return f"Out_ID: {self.id}, result: {self.result}"
 
+
 class AluMulResult(AluResult):
     """ALU mul result"""
 
 
 class AluGoldenRef(GoldenRef):
-    def run(self, item: AluSeqItem|AluMulItem) -> AluResult | AluMulItem:
+    def run(self, item: AluSeqItem | AluMulItem) -> AluResult | AluMulItem:
         """DUT's golden reference model"""
 
-        if (isinstance(item, AluSeqItem)):
+        if isinstance(item, AluSeqItem):
             if item.mode == AluMode.ADD:
                 result = item.a + item.b
             elif item.mode == AluMode.AND:
@@ -174,7 +176,7 @@ class TinyAluBfm(Bfm):
                 a = int(self.dut.A.value)
                 b = int(self.dut.B.value)
                 mode = AluMode(self.dut.op.value)
-                if (mode != AluMode.MUL):
+                if mode != AluMode.MUL:
                     cmd_tuple = AluSeqItem(item_id=seq_id, a=a, b=b, mode=mode)
                     seq_id += 1
                 else:
@@ -195,12 +197,12 @@ class TinyAluBfm(Bfm):
             start = int(self.dut.start.value)
             done = int(self.dut.done.value)
 
-            if (start):
+            if start:
                 last_mode = AluMode(self.dut.op.value)
 
             if prev_done == 0 and done == 1:
                 result = int(self.dut.result.value)
-                if (last_mode == AluMode.MUL):
+                if last_mode == AluMode.MUL:
                     item = AluMulResult(item_id=mul_id, result=result)
                     mul_id += 1
                 else:
