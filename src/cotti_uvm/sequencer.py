@@ -98,8 +98,7 @@ class Item(uvm_sequence_item):
     @abstractmethod
     def __str__(self) -> str:
         """Convert object to string."""
-        error_str = "Sequence items must define the __str__() method."
-        raise (NotImplementedError(error_str))
+        return f"T: {self.timestamp_ps}ps; ID: {self.id}.\n"
 
 
 class InputItem(Item):

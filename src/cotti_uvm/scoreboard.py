@@ -106,7 +106,9 @@ class Scoreboard(uvm_scoreboard):
                 self._item_compare(item=item, outputs=outputs, expected_output=expected_output)
 
         if len(outputs) > 0:
-            error_str = f"Output vector is not empty. Unexpected outputs found: {outputs}"
+            error_str = "Output vector is not empty. Unexpected outputs found:\n"
+            for output in outputs:
+                error_str += f"{output}\n"
             self.logger.error(error_str)
             self.failed_count += len(outputs)
 
@@ -139,10 +141,10 @@ class Scoreboard(uvm_scoreboard):
         expected_output.id = item.id
 
         found_matching_id = False
-        for output in outputs:
-            if output.id == item.id:
+        for i, output in enumerate(outputs):
+            if (output.id == item.id) and (type(output) is type(expected_output)):
                 found_matching_id = True
-                outputs.remove(output)
+                outputs.pop(i)
 
                 if output == expected_output:
                     self.logger.debug(self.on_pass(item, expected_output))
@@ -151,6 +153,7 @@ class Scoreboard(uvm_scoreboard):
 
                 self.logger.error(self.on_fail(item, output, expected_output))
                 self.failed_count += 1
+                break
 
         if not found_matching_id:
             error_str = f"Input did not have any matching output:\n{item}"

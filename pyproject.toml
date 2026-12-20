@@ -1,6 +1,6 @@
 [project]
 name = "cotti-uvm"
-version = "0.0.19"
+version = "0.0.20"
 authors = [
   { name="Cotti Nicolas Gabriel", email="ngcotti@gmail.com" },
 ]

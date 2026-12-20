@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026  Nicolas Gabriel Cotti
 
+from __future__ import annotations
+
 import logging
 import random
 from enum import IntEnum
@@ -24,7 +26,7 @@ from cotti_uvm import (
 
 
 class AluMode(IntEnum):
-    """Legal ops for the TinyALU."""
+    """Legal ops for the TinyALU, except mul."""
 
     ADD = 1
     AND = 2
@@ -35,8 +37,8 @@ class AluMode(IntEnum):
 class AluSeqItem(InputItem):
     """TinyAlu sequence item"""
 
-    def __init__(self, a: int = 0, b: int = 0, mode: AluMode = AluMode.ADD, id=None):
-        super().__init__(item_id=id)
+    def __init__(self, item_id: int = 0, a: int = 0, b: int = 0, mode: AluMode = AluMode.ADD):
+        super().__init__(item_id=item_id)
         self.a = a
         self.b = b
         self.mode = mode
@@ -49,14 +51,34 @@ class AluSeqItem(InputItem):
 
     def __str__(self):
         return (
-            f"In_ID: {self.id} A: 0x{self.a:02x} "
+            f"Normal op. In_ID: {self.id} A: 0x{self.a:02x} "
+            f"OP: {self.mode.name} ({self.mode.value}) B: 0x{self.b:02x}"
+        )
+
+
+class AluMulItem(InputItem):
+    def __init__(self, item_id: int = 0, a: int = 0, b: int = 0):
+        super().__init__(item_id=item_id)
+        self.a = a
+        self.b = b
+        self.mode = AluMode.MUL
+
+    async def delay(self) -> None:
+        await Timer(20, "ns")
+
+    def __eq__(self, other):
+        return (self.a == other.a) and (self.b == other.b)
+
+    def __str__(self):
+        return (
+            f"Mul op. In_ID: {self.id} A: 0x{self.a:02x} "
             f"OP: {self.mode.name} ({self.mode.value}) B: 0x{self.b:02x}"
         )
 
 
 class AluResult(OutputItem):
-    def __init__(self, id=None, result: int = 0):
-        super().__init__(item_id=id)
+    def __init__(self, item_id: int = 0, result: int = 0):
+        super().__init__(item_id=item_id)
         self.result = result
 
     def __eq__(self, other):
@@ -66,19 +88,26 @@ class AluResult(OutputItem):
         return f"Out_ID: {self.id}, result: {self.result}"
 
 
-class AluGoldenRef(GoldenRef):
-    def run(self, item: AluSeqItem) -> AluResult:
-        """DUT's golden reference model"""
-        if item.mode == AluMode.ADD:
-            result = item.a + item.b
-        elif item.mode == AluMode.AND:
-            result = item.a & item.b
-        elif item.mode == AluMode.XOR:
-            result = item.a ^ item.b
-        elif item.mode == AluMode.MUL:
-            result = item.a * item.b
+class AluMulResult(AluResult):
+    """ALU mul result"""
 
-        return AluResult(result=result)
+
+class AluGoldenRef(GoldenRef):
+    def run(self, item: AluSeqItem | AluMulItem) -> AluResult | AluMulItem:
+        """DUT's golden reference model"""
+
+        if isinstance(item, AluSeqItem):
+            if item.mode == AluMode.ADD:
+                result = item.a + item.b
+            elif item.mode == AluMode.AND:
+                result = item.a & item.b
+            elif item.mode == AluMode.XOR:
+                result = item.a ^ item.b
+
+            return AluResult(result=result)
+        else:
+            result = item.a * item.b
+            return AluMulResult(result=result)
 
 
 class TinyAluBfm(Bfm):
@@ -138,6 +167,8 @@ class TinyAluBfm(Bfm):
     @bfm_monitor
     async def input_monitor(self) -> None:
         prev_start = 0
+        seq_id = 1
+        mul_id = 1
         while True:
             await FallingEdge(self.dut.clk)
             start = int(self.dut.start.value)
@@ -145,19 +176,38 @@ class TinyAluBfm(Bfm):
                 a = int(self.dut.A.value)
                 b = int(self.dut.B.value)
                 mode = AluMode(self.dut.op.value)
-                cmd_tuple = AluSeqItem(a=a, b=b, mode=mode, id=0)
+                if mode != AluMode.MUL:
+                    cmd_tuple = AluSeqItem(item_id=seq_id, a=a, b=b, mode=mode)
+                    seq_id += 1
+                else:
+                    cmd_tuple = AluMulItem(item_id=mul_id, a=a, b=b)
+                    mul_id += 1
                 self.input_monitor_queue.put_nowait(cmd_tuple)
             prev_start = start
 
     @bfm_monitor
     async def output_monitor(self) -> None:
         prev_done = 0
+        last_mode = AluMode.ADD
+        seq_id = 1
+        mul_id = 1
+
         while True:
             await FallingEdge(self.dut.clk)
+            start = int(self.dut.start.value)
             done = int(self.dut.done.value)
+
+            if start:
+                last_mode = AluMode(self.dut.op.value)
+
             if prev_done == 0 and done == 1:
                 result = int(self.dut.result.value)
-                item = AluResult(id=0, result=result)
+                if last_mode == AluMode.MUL:
+                    item = AluMulResult(item_id=mul_id, result=result)
+                    mul_id += 1
+                else:
+                    item = AluResult(item_id=seq_id, result=result)
+                    seq_id += 1
                 self.output_monitor_queue.put_nowait(item)
             prev_done = done
 
@@ -178,7 +228,8 @@ class TinyAluCoverage(Coverage):
 class RandomSeq(Sequence):
     def items(self) -> list[AluSeqItem]:
         out = []
-        for mode in list(AluMode):
+        for i in range(50):
+            mode = random.choice(list(AluMode))
             item = AluSeqItem(a=random.randint(0, 255), b=random.randint(0, 255), mode=mode)
             out.append(item)
         return out
