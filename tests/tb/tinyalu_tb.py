@@ -11,7 +11,16 @@ from cocotb.clock import Clock
 from cocotb.queue import QueueEmpty
 from cocotb.triggers import FallingEdge, First, Timer
 
-from cotti_uvm import Bfm, Coverage, GoldenRef, InputItem, OutputItem, Sequence, Tester
+from cotti_uvm import (
+    Bfm,
+    Coverage,
+    GoldenRef,
+    InputItem,
+    OutputItem,
+    Sequence,
+    Tester,
+    bfm_monitor,
+)
 
 
 class AluMode(IntEnum):
@@ -72,30 +81,25 @@ class AluGoldenRef(GoldenRef):
         return AluResult(result=result)
 
 
-async def concurrent_assertion_done_negated(dut):
-    """Result output can only change when "done" output is set."""
-    while True:
-        await First(dut.done.value_change, dut.doneN.value_change)
-        assert dut.done.value != dut.doneN.value
-
-
-async def concurrent_assertion_single_cycle_done(dut):
-    """Done output signal can only be asserted for a single cycle."""
-    while True:
-        await dut.done.rising_edge
-        await dut.clk.rising_edge
-        assert bool(dut.done.value)
-        await Timer(1, "ps")
-        assert not bool(dut.done.value)
-
-
 class TinyAluBfm(Bfm):
     """TinyAlu BFM"""
 
-    concurrent_assertions = [
-        concurrent_assertion_done_negated,
-        concurrent_assertion_single_cycle_done,
-    ]
+    @bfm_monitor
+    async def concurrent_assertion_single_cycle_done(self):
+        """Done output signal can only be asserted for a single cycle."""
+        while True:
+            await self.dut.done.rising_edge
+            await self.dut.clk.rising_edge
+            assert bool(self.dut.done.value)
+            await Timer(1, "ps")
+            assert not bool(self.dut.done.value)
+
+    @bfm_monitor
+    async def concurrent_assertion_done_negated(self):
+        """Result output can only change when "done" output is set."""
+        while True:
+            await First(self.dut.done.value_change, self.dut.doneN.value_change)
+            assert self.dut.done.value != self.dut.doneN.value
 
     async def reset(self):
         await FallingEdge(self.dut.clk)
@@ -131,6 +135,7 @@ class TinyAluBfm(Bfm):
             elif st == 1 and dn == 1:
                 self.dut.start.value = 0
 
+    @bfm_monitor
     async def input_monitor(self) -> None:
         prev_start = 0
         while True:
@@ -144,6 +149,7 @@ class TinyAluBfm(Bfm):
                 self.input_monitor_queue.put_nowait(cmd_tuple)
             prev_start = start
 
+    @bfm_monitor
     async def output_monitor(self) -> None:
         prev_done = 0
         while True:

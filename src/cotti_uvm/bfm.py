@@ -7,9 +7,9 @@ No other class in the whole UVM testbench is allowed to access the
 DUT, or to wait on simulation time or clock edges.
 """
 
+import sys
 from abc import abstractmethod
 from collections.abc import Callable
-from typing import ClassVar
 
 import cocotb
 import pyuvm
@@ -18,34 +18,45 @@ from cocotb.queue import Queue
 from cotti_uvm.sequencer import Item
 
 
+def bfm_monitor(func: Callable) -> None:
+    """Define a class method as a "bfm_monitor" using a decorator.
+
+    A monitor is a function that reads any input and/or output signals continuously.
+
+    There are three types of monitors that can be created:
+
+    1. Concurrent assertions: Constantly read inputs and outputs, and make
+    sure that not illegal combinations are performed. They should assert
+    at the sight of the first error.
+
+    2. Input monitors: Read the inputs and add items to the
+    TLM (Transaction level model).
+    Input monitors create transaction by sending `Item`s through the
+    `self.input_monitor_queue.put_nowait(item)`.
+
+    3. Output monitors: Read the outputs and add items to the TLM.
+    Output monitors create transactions by sending `Item`s through the
+    `self.output_monitor_queue.put_nowait(item)`.
+
+    Monitors should be functions defined as class methods of the Bfm, with
+    `self` as its only argument. They must be executed inside a `while True`,
+    and never exit, and marked with the `@monitor` decorator.
+
+     ```
+    @bfm_monitor
+    async def my_monitor(self) ->
+        while True:
+            pass
+    ```
+    """
+    func._is_monitor_ = True
+    return func
+
+
 class Bfm(metaclass=pyuvm.Singleton):
     """BFM: Bus functional model base class.
 
     This is an abstract class, and each DUT must define its own BFM.
-    """
-
-    concurrent_assertions: ClassVar[list[Callable]] = []
-    """List of functions that read all inputs and outputs continuously,
-    and assert on any fatal error.
-
-    Replaces concurrent assertions in SystemVerilog, i.e.,
-    ensure that no illegal combination of inputs and outputs are provided.
-
-    An example would be to only allow the output to change when the
-    `ready` and `valid` signal are asserted, or to make sure that outputs
-    are sequential instead of combinational, i.e., they only change on a
-    rising edge of the clock.
-
-    E.g.:
-    ```
-    async def my_concurrent_assertion(dut) -> None:
-        prev_dout = self.dut.dout.value
-        while True:
-            await RisingEdge(self.dut.clk)
-            if (not (self.dut.ready.value and self.dut.valid.value)):
-                assert prev_dout == self.dut.dout.value
-    ```
-    ```
     """
 
     def __init__(self) -> None:
@@ -71,13 +82,19 @@ class Bfm(metaclass=pyuvm.Singleton):
         self.output_monitor_queue = Queue(maxsize=0)
 
         cocotb.start_soon(self.input_driver())
-        cocotb.start_soon(self.input_monitor())
-        cocotb.start_soon(self.input_monitor2())
-        cocotb.start_soon(self.output_monitor())
-        cocotb.start_soon(self.output_monitor2())
-        if self.concurrent_assertions:
-            for assertion in self.concurrent_assertions:
-                cocotb.start_soon(assertion(self.dut))
+
+        monitors = [
+            getattr(self, name)
+            for name in dir(self)
+            if getattr(getattr(self, name), "_is_monitor_", False)
+        ]
+
+        if not monitors:
+            cocotb.log.error("No monitors defined for the BFM.")
+            sys.exit(1)
+        else:
+            for monitor in monitors:
+                cocotb.start_soon(monitor())
         self.on_start()
 
     async def get_input(self) -> Item:
@@ -148,74 +165,3 @@ class Bfm(metaclass=pyuvm.Singleton):
         """
         error_msg = "BFM must implement input_driver()."
         raise (NotImplementedError(error_msg))
-
-    @abstractmethod
-    async def input_monitor(self) -> None:
-        """Read the DUT's input signals and send out any valid "transaction".
-
-        Through the `self.input_monitor_queue`.
-
-        Its the user's choice as to what a "valid transaction" entails, and
-        its data type.
-
-        This function must fulfill two requisites:
-
-        1. It must execute in a `while True:`, i.e., it must not exit.
-        2. It sends valid items to the input monitor by calling
-        `self.input_monitor_queue.put_nowait(item)`.
-
-        A standard implementation looks as follows:
-
-        ```
-        while True:
-            await FallingEdge(self.dut.clk)
-            if (bool(self.dut.new_cmd.value) == True):
-                item = Item(self.dut.a.value)
-                self.input_monitor_queue.put_nowait(item)
-        ```
-        """
-        error_msg = "BFM must implement input_monitor()."
-        raise (NotImplementedError(error_msg))
-
-    @abstractmethod
-    async def input_monitor2(self) -> None:
-        """Read the DUT's input signals. Optional second input monitor.
-
-        It works the same as the first input monitor, writing to the same queue.
-        It should be used for designs with two clock signals.
-        """
-
-    @abstractmethod
-    async def output_monitor(self) -> None:
-        """Read the DUT's output signals and send out any valid "transaction".
-
-        Through the `self.output_monitor_queue`.
-
-        It is the user's choice as to what a "valid transaction" entails, and
-        its data type.
-
-        This function must fulfill two requisites:
-
-        1. It must execute in a `while True:`, i.e., it must not exit.
-        2. It sends valid items to the output monitor by calling
-        `self.output_monitor_queue.put_nowait(item)`.
-
-        A standard implementation looks as follows:
-
-        ```
-        while True:
-            await FallingEdge(self.dut.clk)
-            if (bool(self.dut.new_cmd_done.value) == True):
-                self.output_monitor_queue.put_nowait(self.dut.out.value)
-        ```
-        """
-        error_msg = "BFM must implement output_monitor()."
-        raise (NotImplementedError(error_msg))
-
-    @abstractmethod
-    async def output_monitor2(self) -> None:
-        """Read the DUT's output signals. Optional second output monitor.
-
-        It works the same as the first output monitor, writing to the same queue.
-        It should be used for designs with two clock signals.
-        """

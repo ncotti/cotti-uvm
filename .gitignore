@@ -5,3 +5,4 @@ tmp
 __pycache__
 dist
 *.egg-info
+*.fst
