@@ -9,7 +9,10 @@ Its job is to read the input, use the DUT's golden reference to get the
 expected output, and then compare it with the actual output.
 """
 
+from __future__ import annotations
+
 from abc import ABC, abstractmethod
+from typing import TYPE_CHECKING
 
 from pyuvm import (
     UVMConfigItemNotFound,
@@ -20,7 +23,9 @@ from pyuvm import (
 )
 
 from cotti_uvm.common.help import config_db_get
-from cotti_uvm.sequencer import InputItem, OutputItem
+
+if TYPE_CHECKING:
+    from cotti_uvm.sequencer import InputItem, OutputItem
 
 
 class GoldenRef(ABC):
@@ -98,12 +103,12 @@ class Scoreboard(uvm_scoreboard):
                     break
 
             if len(items) == 1:
-                expected_output = self.golden_ref.run(items[0])
+                expected_outputs = self.golden_ref.run(items[0])
             else:
-                expected_output = self.golden_ref.run(items)
+                expected_outputs = self.golden_ref.run(items)
 
             for item in items:
-                self._item_compare(item=item, outputs=outputs, expected_output=expected_output)
+                self._item_compare(item=item, outputs=outputs, expected_outputs=expected_outputs)
 
         if len(outputs) > 0:
             error_str = "Output vector is not empty. Unexpected outputs found:\n"
@@ -131,28 +136,38 @@ class Scoreboard(uvm_scoreboard):
             raise AssertionError(error_str)
 
     def _item_compare(
-        self, item: InputItem, outputs: list[OutputItem], expected_output: OutputItem
+        self,
+        item: InputItem,
+        outputs: list[OutputItem],
+        expected_outputs: list[OutputItem] | OutputItem,
     ) -> None:
         # Search in the output list for the first output with the same ID:
         if item.id is None:
             # The item is not expecting an output
             return
 
-        expected_output.id = item.id
+        if not isinstance(expected_outputs, list):
+            expected_outputs = [expected_outputs]
 
         found_matching_id = False
         for i, output in enumerate(outputs):
-            if (output.id == item.id) and (type(output) is type(expected_output)):
-                found_matching_id = True
-                outputs.pop(i)
+            for j, expected_output in enumerate(expected_outputs):
+                if (output.id == item.id) and (type(output) is type(expected_output)):
+                    found_matching_id = True
+                    outputs.pop(i)
+                    expected_outputs.pop(j)
+                    expected_output.id = item.id
 
-                if output == expected_output:
-                    self.logger.debug(self.on_pass(item, expected_output))
-                    self.passed_count += 1
+                    if output == expected_output:
+                        self.logger.debug(self.on_pass(item, expected_output))
+                        self.passed_count += 1
+                        break
+
+                    self.logger.error(self.on_fail(item, output, expected_output))
+                    self.failed_count += 1
                     break
 
-                self.logger.error(self.on_fail(item, output, expected_output))
-                self.failed_count += 1
+            if found_matching_id:
                 break
 
         if not found_matching_id:
